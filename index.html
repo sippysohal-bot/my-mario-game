@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Super Mario Pro - Narinder Sohal</title>
+    
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-YOUR_PUB_ID" crossorigin="anonymous"></script>
+
+    <style>
+        :root { --sky: #5C94FC; --gold: #FFD700; --red: #E52521; }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; outline: none; }
+        
+        body { background: #000; overflow: hidden; font-family: sans-serif; height: 100vh; display: flex; flex-direction: column; }
+
+        /* Full Screen Game Container */
+        #gameWrapper { position: relative; width: 100vw; flex-grow: 1; background: var(--sky); overflow: hidden; display: flex; justify-content: center; align-items: center; }
+        canvas { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+
+        .hud { position: absolute; top: 10px; width: 100%; padding: 0 20px; display: flex; justify-content: space-between; color: white; z-index: 10; text-shadow: 2px 2px #000; font-size: 12px; pointer-events: none; }
+        .hud b { font-size: 16px; display: block; color: var(--gold); }
+
+        /* Mobile Controls */
+        .controls { position: absolute; bottom: 15px; width: 100%; display: flex; justify-content: space-between; padding: 0 25px; z-index: 20; pointer-events: none; }
+        .btn-group { display: flex; gap: 15px; pointer-events: auto; }
+        .btn { width: 65px; height: 65px; background: rgba(255,255,255,0.25); border: 3px solid #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 24px; backdrop-filter: blur(5px); }
+        .btn:active { background: rgba(255,255,255,0.5); transform: scale(0.9); }
+        #jumpBtn { width: 85px; height: 85px; background: rgba(229, 37, 33, 0.45); border-color: var(--red); font-weight: bold; }
+
+        .footer-area { background: #1a1a1a; width: 100%; display: flex; flex-direction: column; align-items: center; z-index: 30; }
+        .ad-box { width: 100%; height: 50px; background: #222; display: flex; justify-content: center; align-items: center; border-bottom: 1px solid #333; overflow: hidden; }
+        footer { padding: 8px 0; color: #888; font-size: 11px; display: flex; gap: 20px; }
+        footer a { color: #aaa; text-decoration: none; border-bottom: 1px solid #444; cursor: pointer; }
+
+        .modal { position: absolute; inset: 0; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; color: white; text-align: center; }
+        .action-btn { padding: 12px 40px; font-size: 20px; background: var(--gold); border: none; border-radius: 10px; font-weight: bold; cursor: pointer; color: #000; margin-top: 15px; box-shadow: 0 5px 0 #b38b00; }
+    </style>
+</head>
+<body>
+
+<div id="gameWrapper">
+    <div class="hud">
+        <div>SCORE<b id="scoreVal">000000</b></div>
+        <div>WORLD<b id="lvlVal">1-1</b></div>
+        <div>LIVES<b id="livesVal">3</b></div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div class="controls">
+        <div class="btn-group">
+            <div class="btn" id="leftBtn">◀</div>
+            <div class="btn" id="rightBtn">▶</div>
+        </div>
+        <div class="btn-group">
+            <div class="btn" id="jumpBtn">JUMP</div>
+        </div>
+    </div>
+
+    <div id="menuModal" class="modal">
+        <h1 id="menuTitle" style="color:var(--gold); font-size: 35px; margin-bottom: 10px;">SUPER MARIO</h1>
+        <p>Developer: Narinder Sohal | 9988672153</p>
+        <button class="action-btn" id="startBtn">START GAME</button>
+    </div>
+</div>
+
+<div class="footer-area">
+    <div class="ad-box">
+        <ins class="adsbygoogle"
+             style="display:inline-block;width:320px;height:50px"
+             data-ad-client="ca-pub-YOUR_PUB_ID"
+             data-ad-slot="YOUR_SLOT_ID"></ins>
+        <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    </div>
+    <footer>
+        <span>© 2026 Narinder Sohal</span>
+        <a onclick="alert('PRIVACY POLICY:\nWe do not collect personal data. Ads are served by Google AdSense.')">Privacy Policy</a>
+        <a onclick="alert('CONTACT US:\nNarinder Sohal\nPharwahi, Barnala, Punjab\nPhone: +91 9988672153')">Contact Us</a>
+    </footer>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    // Landscape ratio
+    canvas.width = 900; canvas.height = 500;
+
+    let game, player, platforms, enemies, coins, keys = {}, animId, currentLevel = 1;
+
+    function createLevel(lvlNum) {
+        let levelLen = 6000 + (lvlNum * 1000);
+        // Ground starts from -1000 to cover left side fully
+        let p = [{x: -1000, y: 440, w: levelLen + 3000, h: 60, type: 'ground', offY: 0}];
+        
+        // Bricks
+        for (let i = 0; i < 50 + (lvlNum * 5); i++) {
+            p.push({ x: 500 + (i * 150), y: 150 + (Math.random() * 180), w: 34, h: 34, type: 'brick', offY: 0 });
+        }
+
+        // Coins
+        let c = [];
+        for (let i = 0; i < 40 + (lvlNum * 10); i++) {
+            c.push({ x: 600 + (i * 140), y: 100 + (Math.random() * 250), w: 16, h: 22, alive: true });
+        }
+        
+        // Enemies Spread
+        let e = [];
+        for (let i = 0; i < 15 + (lvlNum * 2); i++) {
+            e.push({ x: 1000 + (i * 500), y: 408, w: 32, h: 32, vx: -(2 + (Math.random()*2)), alive: true, step: 0 });
+        }
+        return { p, e, c, finish: levelLen };
+    }
+
+    function init(resetAll = false) {
+        if (animId) cancelAnimationFrame(animId);
+        if (resetAll) { currentLevel = 1; game = { score: 0, lives: 3 }; }
+        let lvlData = createLevel(currentLevel);
+        game.active = true; game.cameraX = 0;
+        player = { x: 100, y: 300, w: 34, h: 54, vx: 0, vy: 0, speed: 7, jump: 18, grounded: false, dir: 1 };
+        platforms = lvlData.p; enemies = lvlData.e; coins = lvlData.c; game.finishLine = lvlData.finish;
+        document.getElementById('menuModal').style.display = 'none';
+        loop();
+    }
+
+    const bind = (id, k) => {
+        const el = document.getElementById(id);
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); if(game.active) keys[k] = true; });
+        el.addEventListener('touchend', (e) => { e.preventDefault(); keys[k] = false; });
+    };
+    bind('leftBtn', 'KeyA'); bind('rightBtn', 'KeyD'); bind('jumpBtn', 'Space');
+    document.getElementById('startBtn').onclick = () => init(true);
+
+    // --- ORIGINAL NES MARIO ---
+    function drawMario(p) {
+        ctx.save(); ctx.translate(p.x + p.w/2 - game.cameraX, p.y + p.h/2);
+        if(p.dir === -1) ctx.scale(-1, 1);
+        const red = '#E52521', skin = '#FBD38D', hair = '#6B3C0D', blue = '#0055AA';
+        ctx.fillStyle = red; ctx.fillRect(-12, -26, 24, 8); ctx.fillRect(-14, -20, 20, 5); // Hat
+        ctx.fillStyle = hair; ctx.fillRect(-12, -20, 10, 8); ctx.fillStyle = skin; ctx.fillRect(-8, -20, 16, 18); // Face
+        ctx.fillStyle = hair; ctx.fillRect(2, -16, 8, 4); // Mustache
+        ctx.fillStyle = blue; ctx.fillRect(-10, -2, 20, 24); ctx.fillStyle = red; ctx.fillRect(-10, -2, 20, 8); // Body
+        ctx.fillStyle = '#553311'; ctx.fillRect(-11, 20, 9, 8); ctx.fillRect(2, 20, 9, 8); // Shoes
+        ctx.restore();
+    }
+
+    // --- ORIGINAL NES GOOMBA ---
+    function drawGoomba(en) {
+        if(!en.alive) return;
+        ctx.save(); ctx.translate(en.x + en.w/2 - game.cameraX, en.y + en.h/2);
+        const brown = '#8B4513', skin = '#FBD38D';
+        ctx.fillStyle = brown; ctx.beginPath(); ctx.moveTo(-16,-8); ctx.lineTo(16,-8); ctx.lineTo(12,12); ctx.lineTo(-12,12); ctx.fill();
+        ctx.fillStyle = skin; ctx.fillRect(-10, 0, 20, 10); ctx.fillStyle = '#000'; ctx.fillRect(-7, 3, 2, 2); ctx.fillRect(5, 3, 2, 2); 
+        ctx.fillStyle = 'black'; const foot = Math.sin(Date.now()/100) * 3;
+        ctx.fillRect(-12, 12 + foot, 10, 5); ctx.fillRect(2, 12 - foot, 10, 5); // Feet animation
+        ctx.restore();
+    }
+
+    function drawCoin(c) {
+        if(!c.alive) return;
+        ctx.save();
+        let bob = Math.sin(Date.now()/150) * 5;
+        ctx.translate(c.x + c.w/2 - game.cameraX, c.y + c.h/2 + bob);
+        ctx.fillStyle = '#FFD700'; ctx.beginPath(); ctx.ellipse(0, 0, 8, 12, 0, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#B8860B'; ctx.stroke();
+        ctx.restore();
+    }
+
+    function die() {
+        game.lives--;
+        if(game.lives <= 0) { game.active = false; document.getElementById('menuTitle').innerText = "GAME OVER"; document.getElementById('menuModal').style.display = 'flex'; }
+        else { player.x = 100; player.y = 300; player.vx = 0; player.vy = 0; }
+    }
+
+    function update() {
+        if(!game.active) return;
+        if(keys['KeyA']) { player.vx = -player.speed; player.dir = -1; }
+        else if(keys['KeyD']) { player.vx = player.speed; player.dir = 1; }
+        else { player.vx *= 0.8; }
+        if(keys['Space'] && player.grounded) { player.vy = -player.jump; player.grounded = false; }
+        player.vy += 1; player.x += player.vx; player.y += player.vy;
+        player.grounded = false;
+
+        platforms.forEach(p => {
+            if(player.x < p.x + p.w && player.x + player.w > p.x && player.y + player.h > p.y + p.offY && player.y + player.h < p.y + p.h + p.offY && player.vy >= 0) {
+                player.y = (p.y + p.offY) - player.h; player.vy = 0; player.grounded = true;
+            }
+            if(p.type === 'brick' && player.x < p.x + p.w && player.x + player.w > p.x && player.y < p.y + p.h + p.offY && player.y > p.y + p.offY && player.vy < 0) {
+                player.vy = 3; p.offY = -12; game.score += 50;
+            }
+            if(p.offY < 0) p.offY += 2;
+        });
+
+        enemies.forEach(en => {
+            if(!en.alive) return; en.x += en.vx;
+            if(player.x < en.x + en.w && player.x + player.w > en.x && player.y < en.y + en.h && player.y + player.h > en.y) {
+                if(player.vy > 0 && player.y < en.y) { en.alive = false; player.vy = -12; game.score += 200; }
+                else { die(); }
+            }
+        });
+
+        coins.forEach(c => {
+            if(c.alive && player.x < c.x + c.w && player.x + player.w > c.x && player.y < c.y + c.w && player.y + player.h > c.y) { c.alive = false; game.score += 100; }
+        });
+
+        game.cameraX = Math.max(0, player.x - 300);
+        if(player.y > 550) die();
+        if(player.x > game.finishLine) { game.active = false; currentLevel++; document.getElementById('menuTitle').innerText = "LEVEL CLEAR!"; document.getElementById('menuModal').style.display = 'flex'; }
+        
+        document.getElementById('scoreVal').innerText = game.score.toString().padStart(6, '0');
+        document.getElementById('livesVal').innerText = game.lives;
+        document.getElementById('lvlVal').innerText = "1-" + currentLevel;
+    }
+
+    function loop() {
+        if(!game.active) return;
+        ctx.clearRect(0,0,900,500);
+        platforms.forEach(p => {
+            ctx.fillStyle = p.type === 'ground' ? '#924836' : '#A35C00';
+            ctx.fillRect(p.x - game.cameraX, p.y + p.offY, p.w, p.h);
+            if(p.type === 'ground') { ctx.fillStyle = '#4cc93c'; ctx.fillRect(p.x - game.cameraX, p.y, p.w, 12); }
+        });
+        coins.forEach(drawCoin); enemies.forEach(drawGoomba); drawMario(player); update();
+        animId = requestAnimationFrame(loop);
+    }
+    game = { active: false };
+</script>
+</body>
+</html>
